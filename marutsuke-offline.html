@@ -28,7 +28,14 @@ canvas{max-width:100%;height:auto;background:#fff;box-shadow:0 2px 10px rgba(0,0
 .list input[type=text]{width:110px;min-height:42px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font:inherit;color:var(--red);font-weight:700}
 .x{border:0;background:#eef0f6;border-radius:8px;min-width:42px;min-height:42px;font:inherit;cursor:pointer}
 .note{font-size:.82em;color:var(--sub)}.row{display:flex;align-items:center;gap:8px;margin-top:10px}.row input{width:22px;height:22px}
+html{-webkit-text-size-adjust:100%}
+input[type=text],input[type=password],select{font-size:16px!important}
 </style>
+<meta name="theme-color" content="#2456e6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="丸付け">
 </head>
 <body>
 <div class="wrap">
@@ -55,7 +62,6 @@ canvas{max-width:100%;height:auto;background:#fff;box-shadow:0 2px 10px rgba(0,0
   <div class="card">
     <h2><span class="n">3</span>保存</h2>
     <button class="btn" id="pdf" disabled>⬇ 手本PDFをダウンロード</button>
-    <button class="btn alt" id="png" disabled>🖼 画像(PNG)で保存</button>
   </div>
 </div>
 <div class="main">
@@ -108,15 +114,31 @@ function toDrawable(f){
     }else viaImg(f,heic);
   });
 }
+function isIOS(){return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)}
+function dataToBlob(u){var p=u.split(","),m=/:(.*?);/.exec(p[0])[1],b=atob(p[1]),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return new Blob([a],{type:m})}
+function saveBlob(blob,name){
+  var ios=isIOS(),f=null;
+  try{f=new File([blob],name,{type:blob.type})}catch(e){}
+  if(ios&&f&&navigator.canShare&&navigator.canShare({files:[f]})){
+    navigator.share({files:[f],title:name}).then(function(){say("共有メニューから保存できます。","ok")}).catch(function(e){
+      if(e&&e.name==="AbortError")return;
+      window.open(URL.createObjectURL(blob),"_blank");say("開いた画面の共有ボタンから保存してください。","ok");
+    });
+    return;
+  }
+  if(ios){window.open(URL.createObjectURL(blob),"_blank");say("開いた画面の共有ボタンから保存してください。","ok");return}
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+  say("保存しました。","ok");
+}
 function handle(f){
   if(!f)return;
   say("画像を読み込み中…");
   toDrawable(f).then(function(o){
-    var r=Math.min(1,2000/Math.max(o.w,o.h));
+    var r=Math.min(1,(isIOS()?1600:2000)/Math.max(o.w,o.h));
     W=Math.round(o.w*r);H=Math.round(o.h*r);cv.width=W;cv.height=H;
     ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);ctx.drawImage(o.d,0,0,W,H);
     img=new Image();
-    img.onload=function(){items=[];$("empty").hidden=true;cv.hidden=false;$("rc").hidden=true;["scan","mErase","mWrite","mPen","pdf","png"].forEach(function(i){$(i).disabled=false});setMode("none");cleanCv=null;penRects=[];aiRects=[];render();buildList();say("読み込みました。「スキャン開始」を押してください。","ok");};
+    img.onload=function(){items=[];$("empty").hidden=true;cv.hidden=false;$("rc").hidden=true;["scan","mErase","mWrite","mPen","pdf"].forEach(function(i){$(i).disabled=false});setMode("none");cleanCv=null;penRects=[];aiRects=[];render();buildList();say("読み込みました。「スキャン開始」を押してください。","ok");};
     img.src=cv.toDataURL("image/jpeg",0.95);
   }).catch(function(e){say("エラー: "+(e&&e.message?e.message:e),"err")});
 }
@@ -473,12 +495,8 @@ $("pdf").addEventListener("click",function(){
     drag=null;render();
     var land=W>H,doc=new J.jsPDF({orientation:land?"l":"p",unit:"mm",format:"a4"}),pw=doc.internal.pageSize.getWidth(),ph=doc.internal.pageSize.getHeight(),s=Math.min(pw/W,ph/H);
     doc.addImage(cv.toDataURL("image/jpeg",0.95),"JPEG",(pw-W*s)/2,(ph-H*s)/2,W*s,H*s);
-    doc.save("手本_"+stamp()+".pdf");say("PDFを保存しました。","ok");
+    saveBlob(doc.output("blob"),"手本_"+stamp()+".pdf");
   }catch(e){say("エラー: "+e.message,"err")}
-});
-$("png").addEventListener("click",function(){
-  drag=null;render();var a=document.createElement("a");a.href=cv.toDataURL("image/png");a.download="手本_"+stamp()+".png";
-  document.body.appendChild(a);a.click();a.remove();
 });
 })();
 </script>
